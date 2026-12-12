@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- connect-src 'none': the browser itself blocks every network request this page could make. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'self'">
+<title>usagediff: check your AI bill against your logs (runs in your browser)</title>
+<style>
+:root{--fg:#1a1a1a;--mut:#626262;--line:#dedede;--accent:#2f5bd3;--bg:#fff;--soft:#f5f6f8;--bad:#b42318}
+@media (prefers-color-scheme:dark){:root{--fg:#ececec;--mut:#a0a0a0;--line:#333;--accent:#7ea2ff;--bg:#141414;--soft:#1d1e21;--bad:#f97066}}
+*{box-sizing:border-box}body{font:15px/1.5 system-ui,sans-serif;color:var(--fg);background:var(--bg);max-width:1000px;margin:0 auto;padding:2rem 1rem}
+h1{font-size:1.5rem;margin:0 0 .3rem}p{margin:.4rem 0}.mut{color:var(--mut)}
+.promise{background:var(--soft);border-radius:8px;padding:.7rem .9rem;margin:1rem 0;font-size:14px}
+.zones{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:1.2rem 0}@media(max-width:700px){.zones{grid-template-columns:1fr}}
+.zone{border:2px dashed var(--line);border-radius:10px;padding:1rem;min-height:150px;cursor:pointer}
+.zone.over{border-color:var(--accent)}.zone h2{font-size:1rem;margin:0 0 .3rem}.zone small{color:var(--mut)}
+.zone ul{list-style:none;padding:0;margin:.6rem 0 0;font-size:14px}.zone li{display:flex;justify-content:space-between;gap:.5rem}
+.zone li button{background:none;border:0;color:var(--mut);cursor:pointer;font-size:14px}
+.bar{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+button.main,button.alt{font:inherit;border-radius:8px;padding:.5rem 1rem;cursor:pointer;border:1px solid var(--accent)}
+button.main{background:var(--accent);color:#fff}button.alt{background:none;color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+#err{color:var(--bad);white-space:pre-wrap}#log{font-size:13px;white-space:pre-wrap}
+iframe{width:100%;height:1400px;border:1px solid var(--line);border-radius:8px;margin-top:1rem;background:#fff}
+details{margin-top:1rem}code{background:var(--soft);padding:0 .25rem;border-radius:4px}
+</style>
+</head>
+<body>
+<p style="margin:0 0 .6rem;font-size:14px"><a href="index.html" style="color:var(--mut);text-decoration:none">← usagediff home</a></p>
+<h1>usagediff <span class="mut" style="font-weight:400">· check your AI bill against your own logs</span></h1>
+<p class="mut">Find spend your logs don't show, duplicate log entries, spikes, and cost per customer, from OpenAI or Anthropic exports.</p>
+<div class="promise"><b>Your files never leave this browser tab.</b> The checker runs here as WebAssembly. This page's security policy (<code>connect-src 'none'</code>) makes the browser block any network request it might try, and you can save the page and use it offline. Version {{VERSION}}.</div>
+
+<div class="zones">
+ <div class="zone" id="z-bill" tabindex="0"><h2>1. Provider exports</h2>
+  <small>OpenAI usage/costs JSON, Anthropic usage/cost report JSON, or CSV (<code>day,model,input_tokens,output_tokens,requests,cost_usd</code>). Drop files or click.</small><ul></ul></div>
+ <div class="zone" id="z-logs" tabindex="0"><h2>2. Your request logs</h2>
+  <small>JSON lines or CSV: raw API responses or your own records with a timestamp, model, token counts and ideally a customer tag. Drop files or click.</small><ul></ul></div>
+</div>
+<input type="file" id="pick" multiple hidden>
+<div class="bar">
+ <button class="main" id="run" disabled>Check</button>
+ <button class="alt" id="sample" disabled>Try with sample data</button>
+ <span class="mut" id="status">Loading checker…</span>
+ <span style="flex:1"></span>
+ <button class="alt" id="dl-html" hidden>Download report</button>
+ <button class="alt" id="dl-json" hidden>Download JSON</button>
+</div>
+<p id="err"></p>
+<iframe id="report" sandbox title="Report" hidden></iframe>
+<details id="logbox" hidden><summary>What was read</summary><pre id="log"></pre></details>
+
+<details><summary>How to get the provider exports</summary>
+<p>You need an organization admin key. Run these on your own machine (PowerShell; <code>curl.exe</code> ships with Windows 10 and later) and drop the files here. Change the start dates.</p>
+<pre>curl.exe -s "https://api.openai.com/v1/organization/usage/completions?start_time=1761955200&amp;bucket_width=1d&amp;limit=31&amp;group_by=model" -H "Authorization: Bearer $env:OPENAI_ADMIN_KEY" -o openai-usage.json
+curl.exe -s "https://api.openai.com/v1/organization/costs?start_time=1761955200&amp;limit=31&amp;group_by=line_item" -H "Authorization: Bearer $env:OPENAI_ADMIN_KEY" -o openai-costs.json
+curl.exe -s -g "https://api.anthropic.com/v1/organizations/usage_report/messages?starting_at=2025-11-01T00:00:00Z&amp;bucket_width=1d&amp;limit=31&amp;group_by[]=model" -H "x-api-key: $env:ANTHROPIC_ADMIN_KEY" -H "anthropic-version: 2023-06-01" -o anthropic-usage.json
+curl.exe -s -g "https://api.anthropic.com/v1/organizations/cost_report?starting_at=2025-11-01T00:00:00Z&amp;limit=31&amp;group_by[]=description" -H "x-api-key: $env:ANTHROPIC_ADMIN_KEY" -H "anthropic-version: 2023-06-01" -o anthropic-cost.json</pre>
+<p class="mut">Never paste an admin key into a web page, including this one. This page never asks for one.</p>
+</details>
+
+<p class="mut" style="margin-top:2rem;font-size:13px">usagediff {{VERSION}} · free and open source (MIT) · source, command-line version and issues: <a href="https://github.com/Crowned090129/usagediff" rel="noopener" style="color:var(--accent)">github.com/Crowned090129/usagediff</a> · Found a gap or a file it misreads? Open an issue there; that feedback is the most useful thing you can send.</p>
+
+<script>{{WASM_EXEC}}</script>
+<script type="application/octet-stream" id="wasm-b64">{{WASM_B64}}</script>
+<script>{{APP_JS}}</script>
+</body>
+</html>

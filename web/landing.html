@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>usagediff: does your AI bill match what your app actually did?</title>
+<meta name="description" content="Free, private check of your OpenAI or Anthropic bill against your own app's records. Find spend nobody recorded and what each customer really costs. Runs in your browser; nothing is uploaded.">
+<style>
+:root{
+  --bg:#0b0d12;--bg2:#11141b;--card:#151922;--line:#252b38;--fg:#eef1f6;--mut:#9aa3b2;
+  --a:#7c9cff;--a2:#b388ff;--good:#4ade80;--bad:#ff6b6b;--warn:#ffb547;
+  --r:18px;--max:1120px
+}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{font:17px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+nav{position:sticky;top:0;z-index:10;backdrop-filter:blur(12px);background:rgba(11,13,18,.7);border-bottom:1px solid transparent}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
+.logo{font-weight:700;letter-spacing:-.02em;font-size:19px;text-decoration:none;display:flex;align-items:center;gap:10px}
+.logo i{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--a),var(--a2));display:inline-block;position:relative}
+.logo i:after{content:"";position:absolute;inset:7px 6px;border-top:3px solid #0b0d12;border-bottom:3px solid #0b0d12}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:999px;font-weight:600;text-decoration:none;font-size:16px;transition:transform .15s,box-shadow .2s}
+.btn.p{background:linear-gradient(135deg,var(--a),var(--a2));color:#0b0d12;box-shadow:0 8px 30px -8px rgba(124,156,255,.6)}
+.btn.p:hover{transform:translateY(-2px);box-shadow:0 14px 40px -8px rgba(124,156,255,.75)}
+.btn.s{border:1px solid var(--line);color:var(--fg)}.btn.s:hover{border-color:var(--a)}
+nav .btn{padding:8px 16px;font-size:15px}
+
+header.hero{position:relative;overflow:hidden;padding:96px 0 72px}
+header.hero:before{content:"";position:absolute;inset:-40% -10% auto;height:900px;background:radial-gradient(closest-side,rgba(124,156,255,.22),transparent 70%),radial-gradient(closest-side at 70% 40%,rgba(179,136,255,.18),transparent 70%);pointer-events:none}
+.hero .wrap{position:relative;display:grid;grid-template-columns:1.05fr 1fr;gap:56px;align-items:center}
+@media(max-width:900px){.hero .wrap{grid-template-columns:1fr}}
+.eyebrow{display:inline-block;font-size:14px;color:var(--a);background:rgba(124,156,255,.1);border:1px solid rgba(124,156,255,.25);padding:5px 12px;border-radius:999px;margin-bottom:22px}
+h1{font-size:clamp(38px,5.4vw,62px);line-height:1.04;letter-spacing:-.035em;font-weight:750}
+h1 em{font-style:normal;background:linear-gradient(135deg,var(--a),var(--a2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{font-size:20px;color:var(--mut);margin:22px 0 32px;max-width:34ch}
+.cta{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.fine{font-size:14px;color:var(--mut);margin-top:16px}
+
+/* report mock */
+.mock{background:linear-gradient(180deg,#171b25,#12151d);border:1px solid var(--line);border-radius:22px;padding:22px;box-shadow:0 40px 80px -30px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.02) inset;transform:perspective(1400px) rotateY(-6deg) rotateX(3deg);animation:float 7s ease-in-out infinite}
+@keyframes float{50%{transform:perspective(1400px) rotateY(-4deg) rotateX(2deg) translateY(-8px)}}
+@media (prefers-reduced-motion:reduce){.mock{animation:none}}
+.mock .top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mut);margin-bottom:16px}
+.dots{display:flex;gap:6px}.dots b{width:10px;height:10px;border-radius:50%;background:#2a3040}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:#0f1218;border:1px solid var(--line);border-radius:14px;padding:14px}
+.tile small{color:var(--mut);font-size:12px;display:block}
+.tile b{font-size:26px;letter-spacing:-.02em;display:block;margin-top:2px}
+.tile.bad b{color:var(--bad)}.tile.warn b{color:var(--warn)}
+.bars{margin-top:16px;background:#0f1218;border:1px solid var(--line);border-radius:14px;padding:14px}
+.bars small{color:var(--mut);font-size:12px}
+.row{display:grid;grid-template-columns:78px 1fr 54px;gap:10px;align-items:center;font-size:13px;margin-top:9px}
+.row span:last-child{text-align:right;color:var(--mut)}
+.bar{height:10px;border-radius:6px;background:#202636;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--a),var(--a2))}
+.mock .tag{font-size:11px;color:var(--mut);text-align:right;margin-top:10px}
+
+section{padding:88px 0}
+.k{color:var(--a);font-weight:600;font-size:14px;letter-spacing:.08em;text-transform:uppercase}
+h2{font-size:clamp(30px,3.6vw,44px);letter-spacing:-.03em;line-height:1.1;margin:10px 0 16px;font-weight:720}
+.sub{color:var(--mut);font-size:19px;max-width:60ch}
+
+.story{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:44px}
+@media(max-width:860px){.story{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:28px;transition:border-color .2s,transform .2s}
+.card:hover{border-color:#36405a;transform:translateY(-3px)}
+.ico{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:22px;margin-bottom:18px;background:rgba(124,156,255,.12)}
+.card h3{font-size:20px;letter-spacing:-.01em;margin-bottom:8px}
+.card p{color:var(--mut);font-size:16px}
+
+.steps{counter-reset:s;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:44px}
+@media(max-width:860px){.steps{grid-template-columns:1fr}}
+.step{position:relative;padding:28px;border-radius:var(--r);background:linear-gradient(180deg,var(--card),transparent);border:1px solid var(--line)}
+.step:before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,var(--a),var(--a2));color:#0b0d12;font-weight:800;margin-bottom:16px}
+.step h3{font-size:19px;margin-bottom:6px}.step p{color:var(--mut);font-size:16px}
+
+.privacy{background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.privacy .wrap{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
+@media(max-width:860px){.privacy .wrap{grid-template-columns:1fr}}
+.lock{aspect-ratio:1.2;border-radius:24px;border:1px solid var(--line);background:radial-gradient(circle at 50% 45%,rgba(74,222,128,.16),transparent 60%),var(--card);display:grid;place-items:center;position:relative;overflow:hidden}
+.lock .ring{width:180px;height:180px;border-radius:50%;border:2px dashed rgba(74,222,128,.45);display:grid;place-items:center;animation:spin 30s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.lock .ring{animation:none}}
+.lock .core{width:96px;height:96px;border-radius:28px;background:linear-gradient(135deg,#1f2a22,#18221c);border:1px solid rgba(74,222,128,.4);display:grid;place-items:center;font-size:40px}
+.lock small{position:absolute;bottom:18px;color:var(--mut);font-size:13px}
+ul.checks{list-style:none;padding:0;margin-top:22px;display:grid;gap:14px}
+ul.checks li{display:flex;gap:12px;color:var(--fg)}
+ul.checks li:before{content:"✓";color:var(--good);font-weight:800}
+ul.checks span{color:var(--mut)}
+
+.who{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:40px}
+@media(max-width:860px){.who{grid-template-columns:1fr}}
+.who .card ul{margin-top:12px;padding-left:18px;color:var(--mut)}
+.who .card li{margin:6px 0}
+
+details{border-bottom:1px solid var(--line);padding:20px 0}
+summary{cursor:pointer;font-weight:600;font-size:18px;list-style:none;display:flex;justify-content:space-between}
+summary:after{content:"+";color:var(--a);font-size:22px;line-height:1}
+details[open] summary:after{content:"–"}
+details p{color:var(--mut);margin-top:10px;max-width:70ch}
+
+.final{text-align:center;padding:110px 0}
+.final h2{max-width:20ch;margin:10px auto 18px}
+footer{border-top:1px solid var(--line);padding:32px 0;color:var(--mut);font-size:14px}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+footer a{color:var(--mut)}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="logo" href="#"><i></i>usagediff</a>
+  <a class="btn p" href="app.html">Try it free</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div>
+    <span class="eyebrow">Free · Private · No sign-up</span>
+    <h1>Does your AI bill match what your app <em>actually did?</em></h1>
+    <p class="lede">If your product runs on OpenAI or Anthropic, usagediff compares their bill with your own records. It shows the spending nobody recorded and what each customer really costs you.</p>
+    <div class="cta">
+      <a class="btn p" href="app.html#sample">Try it with sample data →</a>
+      <a class="btn s" href="#how">How it works</a>
+    </div>
+    <p class="fine">Runs entirely in your browser. Your files are never uploaded.</p>
+  </div>
+
+  <div class="mock" aria-label="Example report made from sample data">
+    <div class="top"><div class="dots"><b></b><b></b><b></b></div><span>AI bill check · Nov 1–14</span></div>
+    <div class="tiles">
+      <div class="tile"><small>Billed by provider</small><b>$43.10</b></div>
+      <div class="tile bad"><small>Spend nobody recorded</small><b>$10.19</b></div>
+      <div class="tile"><small>Recorded by your app</small><b>87%</b></div>
+      <div class="tile warn"><small>Duplicate records</small><b>40</b></div>
+    </div>
+    <div class="bars"><small>What each customer costs you</small>
+      <div class="row"><span>Customer 7</span><span class="bar"><i style="width:100%"></i></span><span>$9.25</span></div>
+      <div class="row"><span>Customer 1</span><span class="bar"><i style="width:78%"></i></span><span>$7.20</span></div>
+      <div class="row"><span>Customer 2</span><span class="bar"><i style="width:52%"></i></span><span>$4.79</span></div>
+      <div class="row"><span>Customer 3</span><span class="bar"><i style="width:42%"></i></span><span>$3.92</span></div>
+    </div>
+    <div class="tag">Sample data · invented company</div>
+  </div>
+</div></header>
+
+<section><div class="wrap reveal">
+  <span class="k">The problem</span>
+  <h2>AI is a bill that changes every day, and you can't see inside it.</h2>
+  <p class="sub">Every time your app asks an AI model something, you pay. The provider sends one total. Your app keeps its own records. Usually nobody checks whether the two agree.</p>
+  <div class="story">
+    <div class="card"><div class="ico">🕳️</div><h3>Money leaking out of sight</h3><p>A background job, a retry loop or a forgotten test script keeps calling the AI. It shows up on the bill, but not in your records.</p></div>
+    <div class="card"><div class="ico">👥</div><h3>Not knowing who costs what</h3><p>One customer might cost ten times more than another. Without that number you can't price fairly or spot who is losing you money.</p></div>
+    <div class="card"><div class="ico">📈</div><h3>Surprises at month end</h3><p>A runaway feature can triple a day's spend. You find out when the invoice arrives, not when it happens.</p></div>
+  </div>
+</div></section>
+
+<section id="how" style="padding-top:20px"><div class="wrap reveal">
+  <span class="k">How it works</span>
+  <h2>Two files in, a clear answer out.</h2>
+  <p class="sub">No account, no setup, no installation. It takes about a minute.</p>
+  <div class="steps">
+    <div class="step"><h3>Download your bill</h3><p>Export your usage and cost from OpenAI or Anthropic. The page shows you the exact command.</p></div>
+    <div class="step"><h3>Add your app's records</h3><p>The log your app already keeps of each AI request, as JSON lines or CSV.</p></div>
+    <div class="step"><h3>Read the report</h3><p>What's missing, what's doubled, which days spiked, and the real cost of every customer.</p></div>
+  </div>
+</div></section>
+
+<section class="privacy"><div class="wrap reveal">
+  <div class="lock"><div class="ring"><div class="core">🔒</div></div><small>Your files stay on your device</small></div>
+  <div>
+    <span class="k">Private by design</span>
+    <h2>Billing data is sensitive. So it never leaves your computer.</h2>
+    <p class="sub">Most cost tools ask you to send them your data. This one can't.</p>
+    <ul class="checks">
+      <li><div>Everything runs inside your browser tab. <span>There is no server doing the work.</span></div></li>
+      <li><div>The page tells the browser to block every network connection. <span>Developers can confirm it in the browser's tools.</span></div></li>
+      <li><div>No account, no tracking, no cookies.</div></li>
+      <li><div>Free and open source (MIT). <span>Anyone can read exactly what it does.</span></div></li>
+    </ul>
+  </div>
+</div></section>
+
+<section><div class="wrap reveal">
+  <span class="k">Who it's for</span>
+  <h2>Anyone paying for AI inside their product.</h2>
+  <div class="who">
+    <div class="card"><h3>Founders and small teams</h3><ul><li>Know your real cost per customer before you set prices</li><li>Catch spending your app never meant to make</li></ul></div>
+    <div class="card"><h3>Engineers and finance</h3><ul><li>Reconcile the provider's invoice with internal logs</li><li>Command-line version for scripts and automated checks</li></ul></div>
+  </div>
+</div></section>
+
+<section style="padding-top:20px"><div class="wrap reveal">
+  <span class="k">Questions</span>
+  <h2>Good to know</h2>
+  <details><summary>Is it really free?</summary><p>Yes. It's open source under the MIT license. There's nothing to sign up for.</p></details>
+  <details><summary>Which AI providers does it support?</summary><p>OpenAI and Anthropic usage and cost exports, including Anthropic's newer analytics format. Any other provider works through a simple CSV.</p></details>
+  <details><summary>What if my records don't have customer names?</summary><p>You still get the bill-versus-records check, duplicates and spikes. Adding a customer tag to each record unlocks cost per customer.</p></details>
+  <details><summary>How accurate is the cost per customer?</summary><p>It splits the provider's real charges by each customer's share of the usage that day, for each model. It's close, not exact: it treats input and output text as costing the same. The report says how it calculated every number.</p></details>
+  <details><summary>Has it found real problems for real companies yet?</summary><p>It's brand new. The examples on this page come from sample data. If you try it on your own bill, I'd like to hear what it finds or where it gets confused.</p></details>
+</div></section>
+
+<section class="final"><div class="wrap reveal">
+  <span class="k">See it in 30 seconds</span>
+  <h2>Try it on sample data, then on your own bill.</h2>
+  <div class="cta" style="justify-content:center"><a class="btn p" href="app.html">Open usagediff →</a></div>
+</div></section>
+
+<footer><div class="wrap">
+  <span>usagediff · free and open source (MIT)</span>
+  <span><a href="https://github.com/Crowned090129/usagediff" rel="noopener">Source code</a> · <a href="https://github.com/Crowned090129/usagediff/releases" rel="noopener">Command-line version</a> · <a href="https://github.com/Crowned090129/usagediff/issues" rel="noopener">Feedback</a></span>
+</div></footer>
+</body>
+</html>
